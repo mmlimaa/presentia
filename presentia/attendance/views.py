@@ -679,7 +679,7 @@ def lista_alunos_experimentais(request):
         alunos_experimentais = AlunoExperimental.objects.filter(
             nucleo=turma.nucleo, 
             curso=turma.curso
-        ).order_by('-data_visita')
+        ).order_by('nome_completo')
 
     contexto = {
         'igrejas': igrejas,
@@ -694,6 +694,33 @@ def lista_alunos_experimentais(request):
 # --- EDICAO E EXCLUSAO DE ALUNO EXPERIMENTAL ---
 from presentia.accounts.views import AlunoExperimentalForm
 
+import datetime
+from django import forms
+
+class EditarAlunoExperimentalForm(forms.ModelForm):
+    class Meta:
+        model = AlunoExperimental
+        fields = ['nome_completo', 'celular', 'data_visita']
+        widgets = {
+            'nome_completo': forms.TextInput(attrs={'class': 'w-full px-4 py-2 border rounded-lg uppercase', 'placeholder': 'Nome completo'}),
+            'celular': forms.TextInput(attrs={'class': 'w-full px-4 py-2 border rounded-lg', 'placeholder': '11999999999', 'maxlength': '11'}),
+            'data_visita': forms.DateInput(attrs={'class': 'w-full px-4 py-2 border rounded-lg', 'type': 'date'}, format='%Y-%m-%d'),
+        }
+
+    def clean_nome_completo(self):
+        nome = self.cleaned_data.get('nome_completo')
+        if nome:
+            return nome.upper()
+        return nome
+
+    def clean_celular(self):
+        celular = self.cleaned_data.get('celular')
+        if celular:
+            celular = ''.join(filter(str.isdigit, celular))
+            if len(celular) != 11:
+                raise forms.ValidationError("O celular deve ter exatamente 11 dígitos (DDD + número).")
+        return celular
+
 def editar_aluno_experimental(request, aluno_id):
     if not request.session.get('usuario_id') or not request.session.get('usuario_is_admin'):
         return redirect('login')
@@ -702,17 +729,15 @@ def editar_aluno_experimental(request, aluno_id):
     turma_id = request.GET.get('turma')
     
     if request.method == 'POST':
-        # Reutiliza o form de aluno experimental, mas precisamos passar a instância
-        form = AlunoExperimentalForm(request.POST, instance=aluno)
+        form = EditarAlunoExperimentalForm(request.POST, instance=aluno)
         if form.is_valid():
             form.save()
             messages.success(request, "Aluno experimental atualizado com sucesso!")
             return redirect(f"/admin/alunos-experimentais/?turma={turma_id}")
     else:
-        form = AlunoExperimentalForm(instance=aluno)
+        form = EditarAlunoExperimentalForm(instance=aluno)
         
     return render(request, 'experimental_editar.html', {'form': form, 'aluno': aluno, 'turma_id': turma_id})
-
 def excluir_aluno_experimental(request, aluno_id):
     if not request.session.get('usuario_id') or not request.session.get('usuario_is_admin'):
         return redirect('login')

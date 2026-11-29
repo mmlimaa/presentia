@@ -1,49 +1,54 @@
 📋 Prompt de Continuidade - Projeto Presentia
-Data da última atualização: 26/11/2026
-Status do Sistema: Em produção (VPS) e Desenvolvimento local 100% sincronizados.
+Data da última atualização: 27/11/2026
+Status do Sistema: Estável e em Produção.
 
-🎯 Contexto Atual
-O Presentia é um sistema de controle de frequência para o seminário teológico da FVC (Faculdade Vitória em Cristo). O sistema está no ar em https://presentia.sistemasipan.app.br/.
+🎯 Contexto do Projeto
+O Presentia é um sistema de controle de frequência para o seminário teológico da FVC (Faculdade Vitória em Cristo).
 
-Ambiente Local (Dev): C:\Python\Presentia (Windows, Python 3.12, Django 5.2 LTS).
+Ambiente Local (Dev): C:\Python\Presentia (Windows, Python 3.12, Django 5.2 LTS, Poetry).
 
-Ambiente de Produção (VPS): /var/www/presentia (Ubuntu, Python 3.10, Django 5.2 LTS, Gunicorn, Nginx).
+Ambiente de Produção (VPS): /var/www/presentia (Ubuntu, Python 3.10, Gunicorn, Nginx).
 
-Gerenciador de Pacotes: Poetry (local) e Pip/venv (VPS, por compatibilidade com o Python 3.10).
+Domínio de Produção: https://presentia.sistemasipan.app.br/
 
-✅ O que foi feito na sessão (Fase 1 e 2)
-Estabilização do Banco: Migrations do Django geradas e aplicadas em Dev e Produção (usando --fake-initial para preservar os dados antigos).
+Acesso à VPS: Via PuTTY usando chave privada (usuário ubuntu).
 
-Django Admin e Jazzmin: O painel administrativo foi ativado e estilizado com Jazzmin.
+Banco de Dados: PostgreSQL 17.11 (local) e na VPS.
 
-Correção de Bugs (Aluno Experimental):
+✅ O que já foi feito (Fases 1 e 2 concluídas)
+Estabilização do Banco: Migrations geradas e aplicadas em Dev e Produção (--fake-initial). O banco não é mais criado manualmente.
 
-O nome agora é forçado para CAIXA ALTA.
+Django Admin: Ativado e estilizado com Jazzmin.
 
-Validação estrita do celular (11 dígitos).
+Serviço Systemd: O Presentia agora roda como presentia.service na VPS. Para reiniciar, usa-se sudo systemctl restart presentia. O deploy não usa mais nohup ou pkill.
 
-A data da visita agora respeita a data selecionada na tela de frequência (data retroativa), corrigindo o auto_now_add no model.
+Nova Funcionalidade: Tela de Gestão de Alunos Experimentais (Listagem, Edição e Exclusão), acessível pelo menu Administração.
 
-Nova Funcionalidade: Criada a tela "Alunos Experimentais" no menu Administração, listando nome, telefone e data por igreja/turma.
+Layout: O base.html foi corrigido (acentos e ícones padronizados em todas as opções do menu).
 
-Layout: O base.html foi reescrito, padronizando ícones em todas as opções do menu e corrigindo a codificação UTF-8 dos acentos.
+Refatoração (Fase 3 - Em andamento):
 
-Deploy: Código versionado no GitHub e puxado na VPS. O Gunicorn está rodando via nohup (ainda não tem serviço systemd dedicado).
+courses/views.py (lista_nucleos): SQL puro substituído por ORM (annotate e Count).
 
-🚨 Atenção / Pendências na VPS
-Serviço Systemd: O Presentia está rodando via nohup gunicorn .... Se a VPS reiniciar, ele não sobe sozinho. Próximo passo recomendado: Criar o presentia.service no systemd.
+Núcleos: Criadas as funções de Editar e Excluir Núcleo (com validação para não excluir se houver alunos/turmas).
 
-Permissão do Socket: Sempre que reiniciar o Gunicorn na VPS, é preciso rodar sudo chmod 666 /var/www/presentia/presentia.sock e sudo systemctl restart nginx.
+attendance/views.py (lista_frequencia): SQL puro substituído por ORM.
 
-DEBUG: Está como DEBUG = False no production.py da VPS.
+🚨 Regras de Ouro para o Desenvolvimento (Não quebrar!)
+Gunicorn na VPS: Nunca mais usar nohup. O systemd gerencia.
 
-🚀 Próximos Passos Sugeridos (Fase 3)
-Systemd: Criar o serviço para gerenciar o Gunicorn do Presentia de forma nativa.
+Deploy Padrão na VPS: cd /var/www/presentia, source .venv/bin/activate, git pull origin main, sudo systemctl restart presentia.
 
-Refatoração: Limpar as views.py, movendo a lógica de negócios para services.py (conforme o contrato técnico original).
+Cuidado com PowerShell: Ao criar scripts via PowerShell para editar arquivos Python/HTML, usar [System.IO.File]::WriteAllText com New-Object System.Text.UTF8Encoding($False) para evitar erros de BOM ou acentuação.
 
-Otimização de Queries: Substituir os connection.cursor() (SQL puro) por consultas usando o ORM do Django.
+Template e View: Ao trocar SQL puro por ORM, sempre verificar se as chaves do dicionário enviadas para o template continuam as mesmas, para não quebrar o HTML.
 
-Testes: Implementar testes automatizados com pytest-django.
+🚀 Próximo Passo (Onde paramos)
+Iremos refatorar a view frequencia_turma (localizada em presentia/accounts/views.py).
+Objetivo:
 
-Como usar: Na próxima vez, basta colar este prompt para eu (a IA) lembrar de todo o contexto e do estado atual do código, sem precisar começar do zero. Até a próxima! 🚀
+Retirar a lógica de negócios de dentro da view.
+
+Criar funções no presentia/attendance/services.py (ex: criar aula, gerar lista de presença, salvar chamada).
+
+Otimizar o cálculo de porcentagem de frequência (que hoje faz consultas dentro de um for, gerando problema de N+1).

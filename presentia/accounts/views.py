@@ -480,6 +480,32 @@ def novo_aluno_turma(request, turma_id):
         
     return render(request, 'aluno_form.html', {'form': form, 'nucleo': turma.nucleo, 'curso': turma.curso, 'turma': turma})
 
+import datetime
+from django import forms
+
+class CadastrarAlunoExperimentalForm(forms.ModelForm):
+    class Meta:
+        model = AlunoExperimental
+        fields = ['nome_completo', 'celular', 'data_visita']
+        widgets = {
+            'nome_completo': forms.TextInput(attrs={'class': 'w-full px-4 py-2 border rounded-lg uppercase', 'placeholder': 'NOME COMPLETO'}),
+            'celular': forms.TextInput(attrs={'class': 'w-full px-4 py-2 border rounded-lg', 'placeholder': '11999999999', 'maxlength': '11'}),
+            'data_visita': forms.DateInput(attrs={'class': 'w-full px-4 py-2 border rounded-lg', 'type': 'date'}, format='%Y-%m-%d'),
+        }
+
+    def clean_nome_completo(self):
+        nome = self.cleaned_data.get('nome_completo')
+        if nome: return nome.upper()
+        return nome
+
+    def clean_celular(self):
+        celular = self.cleaned_data.get('celular')
+        if celular:
+            celular = ''.join(filter(str.isdigit, celular))
+            if len(celular) != 11:
+                raise forms.ValidationError("O celular deve ter exatamente 11 dígitos (DDD + número).")
+        return celular
+
 def novo_aluno_experimental_turma(request, turma_id):
     if not request.session.get('usuario_id'):
         return redirect('login')
@@ -489,30 +515,29 @@ def novo_aluno_experimental_turma(request, turma_id):
     data_str = request.GET.get('data') or request.POST.get('data')
     
     if request.method == 'POST':
-        form = AlunoExperimentalForm(request.POST)
+        form = CadastrarAlunoExperimentalForm(request.POST)
         if form.is_valid():
             aluno = form.save(commit=False)
             aluno.nucleo = turma.nucleo
             aluno.curso = turma.curso
-            
-            # NOVO: Força a data de visita para a data selecionada na tela
-            if data_str:
-                from datetime import datetime
-                try:
-                    aluno.data_visita = datetime.strptime(data_str, '%Y-%m-%d')
-                except ValueError:
-                    pass # Se der erro na data, ignora e deixa o auto_now_add
-                    
             aluno.save()
             messages.success(request, f"Aula experimental registrada com sucesso na turma {turma.nome}!")
             
             if origem == 'frequencia':
-                data_hoje = data_str if data_str else __import__('datetime').date.today().strftime('%Y-%m-%d')
+                data_hoje = data_str if data_str else datetime.date.today().strftime('%Y-%m-%d')
                 return redirect(f"/turmas/{turma.id}/frequencia/?data={data_hoje}")
                 
             return redirect('alunos_turma', turma_id=turma.id)
     else:
-        form = AlunoExperimentalForm()
+        # Preenche a data inicial com a data que veio da tela de frequência
+        initial_data = {}
+        if data_str:
+            try:
+                initial_data['data_visita'] = datetime.datetime.strptime(data_str, '%Y-%m-%d').date()
+            except ValueError:
+                pass
+                
+        form = CadastrarAlunoExperimentalForm(initial=initial_data)
         
     return render(request, 'experimental_form.html', {
         'form': form, 
@@ -522,7 +547,6 @@ def novo_aluno_experimental_turma(request, turma_id):
         'origem': origem, 
         'data_str': data_str
     })
-
 def alternar_status_aluno(request, matricula_id):
     if not request.session.get('usuario_id'):
         return redirect('login')
