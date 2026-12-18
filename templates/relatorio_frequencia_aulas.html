@@ -76,6 +76,8 @@
                         <thead>
                             <tr class="text-gray-600 text-xs uppercase tracking-wider">
                                 <th class="py-2 px-4 font-semibold">Nome Completo</th>
+                        <th class="py-2 px-4 font-semibold text-center w-24">Total de Presenças</th>
+                        <th class="py-2 px-4 font-semibold text-center w-24">Total de Faltas</th>
                                 <th class="py-2 px-4 font-semibold text-center w-32">Aproveitamento</th>
                                 <th class="py-2 px-4 font-semibold text-center w-40">Pagamento</th>
                                 <th class="py-2 px-4 font-semibold text-center w-24">Status</th>
@@ -85,6 +87,8 @@
                             {% for aluno in turma.alunos %}
                             <tr class="hover:bg-gray-50 transition">
                                 <td class="py-2 px-4 text-sm text-gray-800">{{ aluno.nome }}</td>
+                        <td class="py-2 px-4 text-center">{{ aluno.total_presencas }}</td>
+                        <td class="py-2 px-4 text-center">{{ aluno.total_faltas }}</td>
                                 <td class="py-2 px-4 text-center font-bold text-sm 
                                     {% if aluno.aproveitamento >= 75 %}text-green-600
                                     {% elif aluno.aproveitamento >= 50 %}text-yellow-600

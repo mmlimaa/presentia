@@ -582,9 +582,12 @@ def relatorio_frequencia_aulas(request):
                 total_desligados += 1
                 
             percentual = 0
+            total_presencas = Frequencia.objects.filter(matricula=mat, status=Frequencia.Status.PRESENTE).count()
+            total_faltas = total_aulas - total_presencas
+            if total_faltas < 0:
+                total_faltas = 0
             if total_aulas > 0 and mat.ativo:
-                presencas = Frequencia.objects.filter(matricula=mat, status=Frequencia.Status.PRESENTE).count()
-                percentual = int((presencas / total_aulas) * 100)
+                percentual = int((total_presencas / total_aulas) * 100)
                 
             status_pgto = mat.status_pagamento
             if status_pgto == 'Quitado':
@@ -592,10 +595,15 @@ def relatorio_frequencia_aulas(request):
             elif status_pgto == 'Em dia':
                 status_pgto = 'Adimplente'
                 
+
+            if not mat.ativo:
+                status_pgto = ''
             alunos_dados.append({
                 'nome': mat.aluno.nome,
                 'ativo': mat.ativo,
                 'aproveitamento': percentual,
+                'total_presencas': total_presencas,
+                'total_faltas': total_faltas,
                 'status_pagamento': status_pgto,
             })
         
@@ -658,14 +666,14 @@ def gerar_pdf_relatorio_frequencia(contexto):
                 elements.append(Spacer(1, 5))
                 
                 # Tabela de Alunos
-                header = ["Aluno", "Aproveitamento", "Pagamento", "Status"]
+                header = ["Aluno", "Total de Presenças", "Total de Faltas", "Aproveitamento", "Pagamento", "Status"]
                 data = [header]
                 
                 for aluno in turma['alunos']:
                     status = "Ativo" if aluno['ativo'] else "Desligado"
-                    data.append([aluno['nome'], f"{aluno['aproveitamento']}%", aluno['status_pagamento'], status])
+                    data.append([aluno['nome'], str(aluno.get('total_presencas', 0)), str(aluno.get('total_faltas', 0)), f"{aluno['aproveitamento']}%", aluno['status_pagamento'], status])
                     
-                table = Table(data, colWidths=[250, 80, 80, 60])
+                table = Table(data, colWidths=[180, 60, 55, 60, 70, 55])
                 style = TableStyle([
                     ('BACKGROUND', (0, 0), (-1, 0), colors.HexColor('#1e293b')),
                     ('TEXTCOLOR', (0, 0), (-1, 0), colors.white),
@@ -682,15 +690,15 @@ def gerar_pdf_relatorio_frequencia(contexto):
                 # Colorir aproveitamento
                 for r_idx, aluno in enumerate(turma['alunos'], start=1):
                     if aluno['aproveitamento'] >= 75:
-                        style.add('TEXTCOLOR', (1, r_idx), (1, r_idx), colors.green)
+                        style.add('TEXTCOLOR', (3, r_idx), (3, r_idx), colors.green)
                     elif aluno['aproveitamento'] >= 50:
-                        style.add('TEXTCOLOR', (1, r_idx), (1, r_idx), colors.orange)
+                        style.add('TEXTCOLOR', (3, r_idx), (3, r_idx), colors.orange)
                     else:
-                        style.add('TEXTCOLOR', (1, r_idx), (1, r_idx), colors.red)
+                        style.add('TEXTCOLOR', (3, r_idx), (3, r_idx), colors.red)
                         
                     # Colorir status
                     if aluno['status_pagamento'] == 'Inadimplente':
-                        style.add('TEXTCOLOR', (2, r_idx), (2, r_idx), colors.red)
+                        style.add('TEXTCOLOR', (4, r_idx), (4, r_idx), colors.red)
                         
                 table.setStyle(style)
                 elements.append(table)
