@@ -77,12 +77,14 @@ SESSION_CACHE_ALIAS = "default"
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-    }
+    },
+    "token_cache": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "presentia_cache",
+    },
 }
 
 MESSAGE_STORAGE = "django.contrib.messages.storage.cookie.CookieStorage"
-
-
-
-
-
+# Evolution GO (WhatsApp)
+EVOLUTION_GO_URL = env('EVOLUTION_GO_URL', default='http://127.0.0.1:4000')
+EVOLUTION_GO_APIKEY = env('EVOLUTION_GO_APIKEY', default='')

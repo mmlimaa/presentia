@@ -1,4 +1,4 @@
-﻿from django.urls import path
+from django.urls import path
 from presentia.accounts.views import (
     login_view, logout_view, SolicitacaoAcessoView, 
     alunos_nucleo, novo_aluno_nucleo, novo_aluno_experimental, editar_aluno,
@@ -14,13 +14,16 @@ from presentia.courses.views import (
     editar_turma, excluir_turma, api_contar_turmas
 )
 from presentia.attendance.views import (
+    consulta_frequencia_view, consulta_frequencia_pdf,
     dashboard_view, chamada_nucleo, lista_frequencia, consulta_frequencia,
     importar_planilha_financeira, api_mensalidades_aluno,
     relatorio_frequencia_aulas, lista_alunos_experimentais, editar_aluno_experimental, excluir_aluno_experimental
 )
 
 urlpatterns = [
-    path('', login_view, name='login'),
+    path('consulta-frequencia/', consulta_frequencia_view, name='consulta_frequencia_publica'),
+    path('consulta-frequencia/pdf/', consulta_frequencia_pdf, name='consulta_frequencia_pdf'),
+path('', login_view, name='login'),
     path('logout/', logout_view, name='logout'),
     path('solicitar-acesso/', SolicitacaoAcessoView.as_view(), name='solicitar_acesso'),
     

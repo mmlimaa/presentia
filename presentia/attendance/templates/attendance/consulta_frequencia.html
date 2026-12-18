@@ -1,0 +1,165 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Consulta de Frequência - Presentia</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; padding: 24px; }
+    .card { max-width: 480px; margin: 40px auto; background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+    h1 { font-size: 1.4rem; margin-bottom: 16px; color: #1a3a5c; }
+    label { display: block; font-size: .9rem; margin-bottom: 6px; color: #333; }
+    input[type="text"] { width: 100%; padding: 10px; font-size: 1rem; border: 1px solid #ccc; border-radius: 4px; box-sizing: border-box; }
+    button { margin-top: 12px; width: 100%; padding: 12px; font-size: 1rem; background: #1a3a5c; color: #fff; border: none; border-radius: 4px; cursor: pointer; }
+    button:disabled { background: #999; cursor: not-allowed; }
+    .msg { margin-top: 12px; padding: 10px; border-radius: 4px; font-size: .9rem; }
+    .msg.erro { background: #fdecea; color: #b71c1c; }
+    .msg.ok { background: #e8f5e9; color: #1b5e20; }
+    .hidden { display: none; }
+    #token-area { margin-top: 16px; }
+    #timer { font-weight: bold; color: #1a3a5c; }
+    #timer.expirado { color: #b71c1c; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>Consulta de Frequência</h1>
+
+    <div id="etapa-telefone">
+      <label for="telefone">Digite seu telefone (somente números, 11 dígitos):</label>
+      <input type="text" id="telefone" maxlength="11" inputmode="numeric" placeholder="11999999999">
+      <button id="btn-ok">OK</button>
+      <div id="msg-telefone" class="msg hidden"></div>
+    </div>
+
+    <div id="token-area" class="hidden">
+      <label for="token">Digite o token enviado por WhatsApp (6 dígitos):</label>
+      <input type="text" id="token" maxlength="6" inputmode="numeric" placeholder="123456">
+      <button id="btn-validar">Validar Token</button>
+      <div id="msg-token" class="msg hidden"></div>
+    </div>
+  </div>
+
+  <script>
+    let timerInterval = null;
+    let segundosRestantes = 0;
+
+    function getCookie(name) {
+      let cookieValue = null;
+      if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+          const cookie = cookies[i].trim();
+          if (cookie.substring(0, name.length + 1) === (name + '=')) {
+            cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+            break;
+          }
+        }
+      }
+      return cookieValue;
+    }
+
+    function mostrarMsg(el, texto, tipo) {
+      el.textContent = texto;
+      el.className = 'msg ' + tipo;
+      el.classList.remove('hidden');
+    }
+
+    function esconderMsgDepois(el, ms) {
+      setTimeout(() => { el.classList.add('hidden'); }, ms);
+    }
+
+    function formatarTempo(segundos) {
+      const m = Math.floor(segundos / 60).toString().padStart(2, '0');
+      const s = (segundos % 60).toString().padStart(2, '0');
+      return `${m}:${s}`;
+    }
+
+    function pararTimer() {
+      if (timerInterval) {
+        clearInterval(timerInterval);
+        timerInterval = null;
+      }
+    }
+
+    function iniciarTimer(msgEl) {
+      pararTimer();
+      segundosRestantes = 120;
+      const atualizar = () => {
+        if (segundosRestantes <= 0) {
+          pararTimer();
+          msgEl.innerHTML = 'Token expirado. Clique em OK para gerar um novo token.';
+          msgEl.className = 'msg erro';
+          msgEl.classList.remove('hidden');
+          document.getElementById('btn-ok').disabled = false;
+          document.getElementById('btn-validar').disabled = true;
+          document.getElementById('token').disabled = true;
+          return;
+        }
+        msgEl.innerHTML = `Token enviado. Expira em <span id="timer">${formatarTempo(segundosRestantes)}</span>`;
+        msgEl.className = 'msg ok';
+        msgEl.classList.remove('hidden');
+        segundosRestantes--;
+      };
+      atualizar();
+      timerInterval = setInterval(atualizar, 1000);
+    }
+
+    document.getElementById('btn-ok').addEventListener('click', async () => {
+      const telefone = document.getElementById('telefone').value.trim();
+      const msg = document.getElementById('msg-telefone');
+      if (!/^\d{11}$/.test(telefone)) {
+        mostrarMsg(msg, 'Formato inválido. Use 11 dígitos.', 'erro');
+        esconderMsgDepois(msg, 3000);
+        return;
+      }
+      const fd = new FormData();
+      fd.append('telefone', telefone);
+      fd.append('csrfmiddlewaretoken', getCookie('csrftoken'));
+      const resp = await fetch(window.location.href, { method: 'POST', body: fd });
+      const data = await resp.json();
+      if (!resp.ok) {
+        mostrarMsg(msg, data.erro || 'Erro.', 'erro');
+        esconderMsgDepois(msg, 3000);
+        return;
+      }
+      iniciarTimer(msg);
+      document.getElementById('token-area').classList.remove('hidden');
+      document.getElementById('btn-ok').disabled = true;
+      document.getElementById('btn-validar').disabled = false;
+      document.getElementById('token').disabled = false;
+      document.getElementById('token').value = '';
+      document.getElementById('token').focus();
+    });
+
+    document.getElementById('btn-validar').addEventListener('click', async () => {
+      const telefone = document.getElementById('telefone').value.trim();
+      const token = document.getElementById('token').value.trim();
+      const msg = document.getElementById('msg-token');
+      if (!/^\d{6}$/.test(token)) {
+        mostrarMsg(msg, 'Token deve ter 6 dígitos.', 'erro');
+        esconderMsgDepois(msg, 3000);
+        return;
+      }
+      const fd = new FormData();
+      fd.append('telefone', telefone);
+      fd.append('token', token);
+      fd.append('acao', 'validar');
+      fd.append('csrfmiddlewaretoken', getCookie('csrftoken'));
+      const resp = await fetch(window.location.href, { method: 'POST', body: fd });
+      if (resp.ok) {
+        pararTimer();
+        const html = await resp.text();
+        document.open();
+        document.write(html);
+        document.close();
+      } else {
+        const data = await resp.json();
+        mostrarMsg(msg, data.erro || 'Token inválido.', 'erro');
+        esconderMsgDepois(msg, 3000);
+      }
+    });
+  </script>
+</body>
+</html>

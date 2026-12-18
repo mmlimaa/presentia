@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="pt-br">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Frequência a Aulas Presenciais - Presentia</title>
+  <style>
+    body { font-family: Arial, sans-serif; background: #f4f6f8; margin: 0; padding: 24px; color: #222; }
+    .container { max-width: 900px; margin: 0 auto; background: #fff; border-radius: 8px; padding: 24px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+    h1 { font-size: 1.5rem; color: #1a3a5c; margin-bottom: 8px; }
+    h2 { font-size: 1.2rem; color: #1a3a5c; margin-top: 24px; border-bottom: 2px solid #1a3a5c; padding-bottom: 4px; }
+    h3 { font-size: 1rem; color: #1a3a5c; margin-top: 16px; }
+    .info { margin: 4px 0; }
+    table { width: 100%; border-collapse: collapse; margin-top: 8px; }
+    th, td { border: 1px solid #ccc; padding: 6px 8px; text-align: left; font-size: .9rem; }
+    th { background: #1a3a5c; color: #fff; }
+    .totais { margin-top: 8px; }
+    .totais p { margin: 2px 0; font-size: .95rem; }
+    .btn-pdf { display: inline-block; margin-top: 24px; padding: 12px 24px; background: #1a3a5c; color: #fff; text-decoration: none; border-radius: 4px; }
+    .btn-pdf:hover { background: #12293f; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Frequência a Aulas Presenciais</h1>
+    <p class="info"><strong>Aluno:</strong> {{ dados.aluno.nome }}</p>
+    <p class="info"><strong>Telefone:</strong> {{ dados.telefone }}</p>
+    <p class="info"><strong>Núcleo/Igreja :</strong> {{ dados.nucleo_relatorio }}{% if dados.igreja_relatorio %} - {{ dados.igreja_relatorio }}{% endif %}</p>
+
+    {% for t in dados.turmas %}
+      <h2>{{ t.turma.nome }}{% if t.turma.curso %} ({{ t.turma.curso.nome }}){% endif %}</h2>
+      <h3>Frequência</h3>
+
+      <table>
+        <thead>
+          <tr><th>ANO</th><th>MÊS</th><th>PRESENÇA</th></tr>
+        </thead>
+        <tbody>
+          {% for linha in t.linhas %}
+          <tr>
+            <td>{{ linha.ano }}</td>
+            <td>{{ linha.mes_nome }}</td>
+            <td>{{ linha.dias|join:", " }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3">Sem presenças registradas.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+
+      <div class="totais">
+        <p><strong>Assiduidade % :</strong> {{ t.assiduidade }}%</p>
+        <p><strong>Total de presenças :</strong> {{ t.total_presencas }}</p>
+        <p><strong>Total de aulas :</strong> {{ t.total_aulas }}</p>
+      </div>
+
+      <h3>Financeiro</h3>
+      <table>
+        <thead>
+          <tr><th>Mês</th><th>Status</th><th>Data Pagamento</th></tr>
+        </thead>
+        <tbody>
+          {% for m in t.mensalidades %}
+          <tr>
+            <td>{{ m.mes_nome }}</td>
+            <td>{{ m.status }}</td>
+            <td>{{ m.data_status|date:"d/m/Y"|default:"-" }}</td>
+          </tr>
+          {% empty %}
+          <tr><td colspan="3">Sem mensalidades registradas.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    {% empty %}
+      <p>Nenhuma turma ativa encontrada para este aluno.</p>
+    {% endfor %}
+
+    <a class="btn-pdf" href="{% url 'consulta_frequencia_pdf' %}?telefone={{ dados.telefone }}">Gerar PDF</a>
+  </div>
+</body>
+</html>

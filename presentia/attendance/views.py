@@ -256,7 +256,7 @@ def consulta_frequencia(request):
                 'data_fim_formatada': data_fim.strftime('%d/%m/%Y')
             })
         except Exception as e:
-            messages.error(request, f"Erro no relatÃ³rio: {e}")
+            messages.error(request, f"Erro no relatório: {e}")
 
     if request.GET.get('export') == 'pdf' and contexto.get('gerado'):
         return gerar_pdf_relatorio(contexto)
@@ -275,13 +275,13 @@ def gerar_pdf_relatorio(contexto):
     title_style = ParagraphStyle(name='TitleStyle', parent=styles['Heading1'], alignment=1)
     sub_style = ParagraphStyle(name='SubStyle', parent=styles['Normal'], alignment=1)
     
-    elements.append(Paragraph("Lista de PresenÃ§a - Extrato mensal", title_style))
+    elements.append(Paragraph("Lista de Presença - Extrato mensal", title_style))
     elements.append(Paragraph(f"Turma: {contexto['turma'].nome} - {contexto['turma'].curso.nome}", sub_style))
-    elements.append(Paragraph(f"PerÃ­odo: {contexto['data_ini_formatada']} a {contexto['data_fim_formatada']}", sub_style))
+    elements.append(Paragraph(f"Período: {contexto['data_ini_formatada']} a {contexto['data_fim_formatada']}", sub_style))
     elements.append(Spacer(1, 20))
 
     for bloco in contexto['blocos']:
-        elements.append(Paragraph(f"MÃªs/Ano: {bloco['mes_ano']}", ParagraphStyle(name='MesStyle', parent=styles['Heading2'])))
+        elements.append(Paragraph(f"Mês/Ano: {bloco['mes_ano']}", ParagraphStyle(name='MesStyle', parent=styles['Heading2'])))
         elements.append(Spacer(1, 10))
         
         header = ["Aluno"] + [str(d) for d in bloco['dias']]
@@ -325,36 +325,44 @@ def gerar_pdf_relatorio(contexto):
 def importar_planilha_financeira(request):
     if not request.session.get('usuario_id') or not request.session.get('usuario_is_admin'):
         return redirect('login')
-    
+
     turmas = Turma.objects.all().order_by('-data_inicio')
 
     if request.method == 'POST':
         turma_id = request.POST.get('turma')
         arquivo = request.FILES.get('planilha')
-        
+
         if not turma_id or not arquivo:
             messages.error(request, "Selecione a turma e envie o arquivo CSV.")
-            return redirect('importar_planilha_financeira')
+            return render(request, 'importar_financeiro.html', {'turmas': turmas})
 
         try:
             turma = Turma.objects.get(id=turma_id)
             data = arquivo.read().decode('utf-8-sig')
             leitor = csv.reader(io.StringIO(data), delimiter=',')
             linhas = list(leitor)
-            
-            if len(linhas) > 0 and "Nome" in linhas[0][0]:
-                linhas = linhas[1:]
-                
+
+            # Mapeia coluna -> numero do mes a partir do cabecalho (ex.: "2 MENSALIDADE")
+            mapa_colunas = {}
+            if linhas:
+                cabecalho = linhas[0]
+                for idx, col in enumerate(cabecalho):
+                    m = re.search(r'(\d{1,2})\s*MENSALIDADE', col.strip().upper())
+                    if m:
+                        mapa_colunas[idx] = int(m.group(1))
+                if cabecalho and "Nome" in cabecalho[0]:
+                    linhas = linhas[1:]
+
             importados = 0
             alunos_cancelados = 0
             secao_atual = 'ativo'
 
             for linha in linhas:
-                if not linha or len(linha) < 2: 
+                if not linha or len(linha) < 2:
                     continue
-                
+
                 linha_texto = " ".join(linha).upper()
-                
+
                 if "CANCELADO" in linha_texto:
                     if "CLIENTE" in linha_texto:
                         secao_atual = 'cancelado_cliente'
@@ -369,26 +377,39 @@ def importar_planilha_financeira(request):
                     if "@" in celula and "." in celula:
                         email = celula.strip().lower()
                         break
-                
+
                 if not email:
                     continue
 
                 nome = linha[0].strip().upper() if len(linha) > 0 else "ALUNO SEM NOME"
-                telefone = linha[1].strip().replace(" ", "").replace("-", "") if len(linha) > 1 else ""
+                # Telefone: remove tudo que nao e digito (tira parenteses, espacos, hifen)
+                telefone = re.sub(r'\D', '', linha[1]) if len(linha) > 1 else ""
 
                 aluno, _ = Aluno.objects.get_or_create(
-                    email=email, 
+                    email=email,
                     defaults={'nome': nome, 'telefone': telefone, 'data_inicio': datetime.today().date()}
                 )
-                
+                # Atualiza nome/telefone se o aluno ja existia e veio preenchido
+                if aluno:
+                    alterou = False
+                    if nome and aluno.nome != nome:
+                        aluno.nome = nome
+                        alterou = True
+                    if telefone and aluno.telefone != telefone:
+                        aluno.telefone = telefone
+                        alterou = True
+                    if alterou:
+                        aluno.save()
+
                 matricula, _ = Matricula.objects.get_or_create(
                     aluno=aluno, turma=turma,
                     defaults={'nucleo': turma.nucleo, 'curso': turma.curso}
                 )
-                
+
                 Mensalidade.objects.filter(matricula=matricula).delete()
                 status_geral = 'Em dia'
-                
+                viu_vista = False
+
                 if secao_atual.startswith('cancelado'):
                     matricula.ativo = False
                     if secao_atual == 'cancelado_inadimplente':
@@ -396,50 +417,76 @@ def importar_planilha_financeira(request):
                     alunos_cancelados += 1
                 else:
                     matricula.ativo = True
-                    for i in range(4, len(linha)):
-                        valor = linha[i].strip().upper()
-                        if not valor: continue
-                        numero_mes = i - 3
-                        
-                        if 'PAGO' in valor:
-                            status = 'PAGO'
-                        elif 'INADIMPLENTE' in valor:
-                            status = 'INADIMPLENTE'
-                            status_geral = 'Inadimplente'
-                        else:
+
+                    # Primeiro, verifica se ha "A VISTA" em alguma coluna de mensalidade
+                    for idx, valor_celula in enumerate(linha):
+                        if idx not in mapa_colunas:
                             continue
-                            
-                        data_status = None
-                        match = re.search(r'(\d{2}/\d{2}/\d{4})', valor)
-                        if match:
-                            try:
-                                data_status = datetime.strptime(match.group(1), '%d/%m/%Y').date()
-                            except ValueError:
-                                pass
-                        
+                        valor = valor_celula.strip().upper()
+                        if not valor:
+                            continue
+                        if 'VISTA' in valor or 'VISTA' in valor.encode('ascii', 'ignore').decode():
+                            viu_vista = True
+                            break
+
+                    if viu_vista:
                         Mensalidade.objects.create(
                             matricula=matricula,
-                            numero_mes=numero_mes,
-                            status=status,
-                            data_status=data_status
+                            numero_mes=1,
+                            status='À VISTA',
+                            data_status=None
                         )
-                    
-                    if not Mensalidade.objects.filter(matricula=matricula).exists():
                         status_geral = 'Quitado'
+                    else:
+                        for idx, valor_celula in enumerate(linha):
+                            if idx not in mapa_colunas:
+                                continue
+                            valor = valor_celula.strip().upper()
+                            if not valor:
+                                continue
+                            numero_mes = mapa_colunas[idx]
+
+                            if 'PAGO' in valor:
+                                status = 'PAGO'
+                            elif 'INADIMPLENTE' in valor:
+                                status = 'INADIMPLENTE'
+                                status_geral = 'Inadimplente'
+                            elif 'AGUARDANDO' in valor:
+                                status = 'AGUARDANDO'
+                            else:
+                                continue
+
+                            data_status = None
+                            match = re.search(r'(\d{2}/\d{2}/\d{4})', valor)
+                            if match:
+                                try:
+                                    data_status = datetime.strptime(match.group(1), '%d/%m/%Y').date()
+                                except ValueError:
+                                    pass
+
+                            Mensalidade.objects.create(
+                                matricula=matricula,
+                                numero_mes=numero_mes,
+                                status=status,
+                                data_status=data_status
+                            )
+
+                        if not Mensalidade.objects.filter(matricula=matricula).exists():
+                            status_geral = 'Quitado'
 
                 matricula.status_pagamento = status_geral
                 matricula.save()
                 importados += 1
 
-            messages.success(request, f"{importados} alunos processados ({alunos_cancelados} desativados).")
-            return redirect('alunos_turma', turma_id=turma.id)
-            
+            mensagem_resumo = f"{importados} alunos processados na turma {turma.nome} ({alunos_cancelados} desativados)."
+            messages.success(request, mensagem_resumo)
+            return render(request, 'importar_financeiro.html', {'turmas': turmas, 'resumo': mensagem_resumo})
+
         except Exception as e:
             messages.error(request, f"Erro ao importar: {e}")
-            return redirect('importar_planilha_financeira')
+            return render(request, 'importar_financeiro.html', {'turmas': turmas})
 
     return render(request, 'importar_financeiro.html', {'turmas': turmas})
-
 def api_mensalidades_aluno(request, matricula_id):
     if not request.session.get('usuario_id'):
         return JsonResponse({'error': 'Nao autorizado'}, status=401)
@@ -462,7 +509,7 @@ def api_mensalidades_aluno(request, matricula_id):
     except Exception as e:
         return JsonResponse({'error': str(e)}, status=500)
 
-# --- RELATORIO DE FREQUENCIA DAS AULAS ---
+    elements.append(Paragraph("Relatório de Frequência das Aulas", title_style))
 def relatorio_frequencia_aulas(request):
     if not request.session.get('usuario_id'):
         return redirect('login')
@@ -541,7 +588,7 @@ def relatorio_frequencia_aulas(request):
                 
             status_pgto = mat.status_pagamento
             if status_pgto == 'Quitado':
-                status_pgto = 'Ã€ Vista'
+                status_pgto = 'À Vista'
             elif status_pgto == 'Em dia':
                 status_pgto = 'Adimplente'
                 
@@ -594,8 +641,8 @@ def gerar_pdf_relatorio_frequencia(contexto):
     title_style = ParagraphStyle(name='TitleStyle', parent=styles['Heading1'], alignment=1)
     sub_style = ParagraphStyle(name='SubStyle', parent=styles['Normal'], alignment=1)
     
-    elements.append(Paragraph("RelatÃ³rio de FrequÃªncia das Aulas", title_style))
-    elements.append(Paragraph("Presentia - Controle de FrequÃªncia", sub_style))
+    elements.append(Paragraph("Relatório de Frequência das Aulas", title_style))
+    elements.append(Paragraph("Presentia - Controle de Frequência", sub_style))
     elements.append(Spacer(1, 20))
 
     for igreja_nome, nucleos in contexto['dados_agrupados'].items():
@@ -603,7 +650,7 @@ def gerar_pdf_relatorio_frequencia(contexto):
         elements.append(Spacer(1, 10))
         
         for nucleo_nome, turmas in nucleos.items():
-            elements.append(Paragraph(f"NÃºcleo: {nucleo_nome}", ParagraphStyle(name='NucleoStyle', parent=styles['Heading3'])))
+            elements.append(Paragraph(f"Núcleo: {nucleo_nome}", ParagraphStyle(name='NucleoStyle', parent=styles['Heading3'])))
             elements.append(Spacer(1, 10))
             
             for turma in turmas:
@@ -694,7 +741,6 @@ def lista_alunos_experimentais(request):
 # --- EDICAO E EXCLUSAO DE ALUNO EXPERIMENTAL ---
 from presentia.accounts.views import AlunoExperimentalForm
 
-import datetime
 from django import forms
 
 class EditarAlunoExperimentalForm(forms.ModelForm):
@@ -752,3 +798,72 @@ def excluir_aluno_experimental(request, aluno_id):
         return redirect(f"/admin/alunos-experimentais/?turma={turma_id}")
         
     return render(request, 'experimental_excluir.html', {'aluno': aluno, 'turma_id': turma_id})
+
+# --- Consulta publica de frequencia (sem autenticacao) ---
+from django.shortcuts import render
+from django.http import JsonResponse
+from django.views.decorators.http import require_http_methods
+from django.core.cache import cache, caches
+
+from presentia.accounts.models import Aluno
+from presentia.attendance.services.token_service import gerar_token, validar_token
+from presentia.common.services.evolution_go import enviar_whatsapp
+from presentia.attendance.selectors import obter_relatorio_aluno
+
+
+def _rate_limit_ok(ip: str) -> bool:
+    chave = f"rate_consulta:{ip}"
+    _token_cache = caches['token_cache']
+    count = _token_cache.get(chave, 0)
+    if count >= 5:
+        return False
+    _token_cache.set(chave, count + 1, timeout=60)
+    return True
+
+
+@require_http_methods(["GET", "POST"])
+def consulta_frequencia_view(request):
+    if request.method == "GET":
+        return render(request, "attendance/consulta_frequencia.html")
+
+    ip = request.META.get("REMOTE_ADDR", "desconhecido")
+    if not _rate_limit_ok(ip):
+        return JsonResponse({"erro": "Muitas tentativas. Aguarde 1 minuto."}, status=429)
+
+    telefone = request.POST.get("telefone", "").strip()
+    if not telefone.isdigit() or len(telefone) != 11:
+        return JsonResponse({"erro": "Formato inválido. Use 11 dígitos."}, status=400)
+
+    aluno = Aluno.objects.filter(telefone=telefone).first()
+    if not aluno:
+        return JsonResponse({"erro": "Telefone não cadastrado como aluno."}, status=404)
+
+    if request.POST.get("acao") == "validar":
+        token = request.POST.get("token", "").strip()
+        if not validar_token(telefone, token):
+            return JsonResponse({"erro": "Token inválido ou expirado."}, status=400)
+        dados = obter_relatorio_aluno(telefone)
+        return render(request, "attendance/relatorio_frequencia.html", {"dados": dados})
+
+    token = gerar_token(telefone)
+    numero_whatsapp = f"55{telefone}"
+    if not enviar_whatsapp(numero_whatsapp, f"Seu token Presentia: {token}"):
+        return JsonResponse({"erro": "Falha ao enviar token. Tente novamente."}, status=500)
+
+    return JsonResponse({"mensagem": f"Token enviado para {telefone}. Digite-o em até 2 minutos."})
+
+# --- PDF do relatorio de frequencia (publico) ---
+from django.http import HttpResponse
+from presentia.attendance.services.pdf_service import gerar_pdf_relatorio
+
+
+@require_http_methods(["GET"])
+def consulta_frequencia_pdf(request):
+    telefone = request.GET.get("telefone", "").strip()
+    if not telefone.isdigit() or len(telefone) != 11:
+        return HttpResponse("Telefone inválido", status=400)
+    dados = obter_relatorio_aluno(telefone)
+    pdf = gerar_pdf_relatorio(dados)
+    resp = HttpResponse(pdf, content_type="application/pdf")
+    resp["Content-Disposition"] = f'attachment; filename="frequencia_{telefone}.pdf"'
+    return resp
