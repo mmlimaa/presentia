@@ -111,7 +111,7 @@
       const msg = document.getElementById('msg-telefone');
       if (!/^\d{11}$/.test(telefone)) {
         mostrarMsg(msg, 'Formato inválido. Use 11 dígitos.', 'erro');
-        esconderMsgDepois(msg, 3000);
+        esconderMsgDepois(msg, 8000);
         return;
       }
       const fd = new FormData();
@@ -121,7 +121,7 @@
       const data = await resp.json();
       if (!resp.ok) {
         mostrarMsg(msg, data.erro || 'Erro.', 'erro');
-        esconderMsgDepois(msg, 3000);
+        esconderMsgDepois(msg, 8000);
         return;
       }
       iniciarTimer(msg);
@@ -139,7 +139,7 @@
       const msg = document.getElementById('msg-token');
       if (!/^\d{6}$/.test(token)) {
         mostrarMsg(msg, 'Token deve ter 6 dígitos.', 'erro');
-        esconderMsgDepois(msg, 3000);
+        esconderMsgDepois(msg, 8000);
         return;
       }
       const fd = new FormData();
@@ -157,7 +157,7 @@
       } else {
         const data = await resp.json();
         mostrarMsg(msg, data.erro || 'Token inválido.', 'erro');
-        esconderMsgDepois(msg, 3000);
+        esconderMsgDepois(msg, 8000);
       }
     });
   </script>

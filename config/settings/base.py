@@ -88,3 +88,11 @@ MESSAGE_STORAGE = "django.contrib.messages.storage.cookie.CookieStorage"
 # Evolution GO (WhatsApp)
 EVOLUTION_GO_URL = env('EVOLUTION_GO_URL', default='http://127.0.0.1:4000')
 EVOLUTION_GO_APIKEY = env('EVOLUTION_GO_APIKEY', default='')
+
+# --- Proxy reverso / HTTPS (Nginx) ---
+SECURE_PROXY_SSL_HEADER = ('HTTP_X_FORWARDED_PROTO', 'https')
+
+# --- CSRF: dominios confiaveis ---
+CSRF_TRUSTED_ORIGINS = [
+    'https://presentia.sistemasipan.app.br',
+]

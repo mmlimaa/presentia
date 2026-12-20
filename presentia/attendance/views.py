@@ -855,8 +855,15 @@ def consulta_frequencia_view(request):
 
     token = gerar_token(telefone)
     numero_whatsapp = f"55{telefone}"
-    if not enviar_whatsapp(numero_whatsapp, f"Seu token Presentia: {token}"):
-        return JsonResponse({"erro": "Falha ao enviar token. Tente novamente."}, status=500)
+    ok, motivo = enviar_whatsapp(numero_whatsapp, f"Seu token Presentia: {token}")
+    if not ok:
+        mensagens = {
+            "whatsapp_bloqueado": "Não foi possível enviar o token agora: o WhatsApp está temporariamente limitado para envio a novos contatos. Tente novamente mais tarde ou entre em contato com a coordenação.",
+            "whatsapp_desconectado": "Não foi possível enviar o token: o serviço de WhatsApp está desconectado. Tente novamente em alguns minutos.",
+            "whatsapp_nao_autorizado": "Não foi possível enviar o token: falha de autenticação no serviço de WhatsApp. Avise a coordenação.",
+            "sem_conexao": "Não foi possível enviar o token: falha de comunicação com o serviço de WhatsApp. Tente novamente em alguns minutos.",
+        }
+        return JsonResponse({"erro": mensagens.get(motivo, "Falha ao enviar token. Tente novamente.")}, status=503 if motivo in ("whatsapp_bloqueado", "whatsapp_desconectado") else 500)
 
     return JsonResponse({"mensagem": f"Token enviado para {telefone}. Digite-o em até 2 minutos."})
 
