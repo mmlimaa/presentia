@@ -815,7 +815,7 @@ from django.core.cache import cache, caches
 
 from presentia.accounts.models import Aluno
 from presentia.attendance.services.token_service import gerar_token, validar_token
-from presentia.common.services.evolution_go import enviar_whatsapp
+from presentia.common.services.sms_service import enviar_sms
 from presentia.attendance.selectors import obter_relatorio_aluno
 
 
@@ -855,17 +855,20 @@ def consulta_frequencia_view(request):
 
     token = gerar_token(telefone)
     numero_whatsapp = f"55{telefone}"
-    ok, motivo = enviar_whatsapp(numero_whatsapp, f"Seu token Presentia: {token}")
+    ok, motivo = enviar_sms(telefone, f"Seu token Presentia: {token}")
     if not ok:
         mensagens = {
-            "whatsapp_bloqueado": "Não foi possível enviar o token agora: o WhatsApp está temporariamente limitado para envio a novos contatos. Tente novamente mais tarde ou entre em contato com a coordenação.",
-            "whatsapp_desconectado": "Não foi possível enviar o token: o serviço de WhatsApp está desconectado. Tente novamente em alguns minutos.",
-            "whatsapp_nao_autorizado": "Não foi possível enviar o token: falha de autenticação no serviço de WhatsApp. Avise a coordenação.",
-            "sem_conexao": "Não foi possível enviar o token: falha de comunicação com o serviço de WhatsApp. Tente novamente em alguns minutos.",
+            "numero_invalido": "Número de telefone inválido para envio de SMS. Verifique o cadastro.",
+            "opt_out": "Este número optou por não receber SMS. Entre em contato com a coordenação.",
+            "limite_excedido": "Limite de envio de SMS excedido. Tente novamente em alguns minutos.",
+            "nao_autorizado": "Falha de autenticação no serviço de SMS. Avise a coordenação.",
+            "geo_bloqueado": "Envio de SMS para esta região não está habilitado. Avise a coordenação.",
+            "sem_conexao": "Falha de comunicação com o serviço de SMS. Tente novamente em alguns minutos.",
+            "indisponivel": "Serviço de SMS indisponível no momento. Tente novamente mais tarde.",
         }
-        return JsonResponse({"erro": mensagens.get(motivo, "Falha ao enviar token. Tente novamente.")}, status=503 if motivo in ("whatsapp_bloqueado", "whatsapp_desconectado") else 500)
+        return JsonResponse({"erro": mensagens.get(motivo, "Falha ao enviar token. Tente novamente.")}, status=503 if motivo in ("limite_excedido", "indisponivel") else 500)
 
-    return JsonResponse({"mensagem": f"Token enviado para {telefone}. Digite-o em até 2 minutos."})
+    return JsonResponse({"mensagem": f"Token enviado por SMS para {telefone}. Digite-o em até 2 minutos."})
 
 # --- PDF do relatorio de frequencia (publico) ---
 from django.http import HttpResponse
