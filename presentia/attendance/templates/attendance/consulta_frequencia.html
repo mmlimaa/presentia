@@ -34,7 +34,7 @@
     </div>
 
     <div id="token-area" class="hidden">
-      <label for="token">Digite o token enviado por WhatsApp (6 dígitos):</label>
+      <label for="token">Digite o token enviado por SMS (6 dígitos):</label>
       <input type="text" id="token" maxlength="6" inputmode="numeric" placeholder="123456">
       <button id="btn-validar">Validar Token</button>
       <div id="msg-token" class="msg hidden"></div>
@@ -97,7 +97,7 @@
           document.getElementById('token').disabled = true;
           return;
         }
-        msgEl.innerHTML = `Token enviado. Expira em <span id="timer">${formatarTempo(segundosRestantes)}</span>`;
+        msgEl.innerHTML = `Token SMS enviado. Expira em <span id="timer">${formatarTempo(segundosRestantes)}</span>`;
         msgEl.className = 'msg ok';
         msgEl.classList.remove('hidden');
         segundosRestantes--;

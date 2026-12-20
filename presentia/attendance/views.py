@@ -811,6 +811,7 @@ def excluir_aluno_experimental(request, aluno_id):
 from django.shortcuts import render
 from django.http import JsonResponse
 from django.views.decorators.http import require_http_methods
+from django.views.decorators.csrf import ensure_csrf_cookie
 from django.core.cache import cache, caches
 
 from presentia.accounts.models import Aluno
@@ -829,6 +830,7 @@ def _rate_limit_ok(ip: str) -> bool:
     return True
 
 
+@ensure_csrf_cookie
 @require_http_methods(["GET", "POST"])
 def consulta_frequencia_view(request):
     if request.method == "GET":
